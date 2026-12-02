@@ -12,25 +12,30 @@ cargo add --git https://github.com/Reuzehagel/quando
 ## Usage
 
 ```rust
-use quando::{dates, parse, DateTime, Options};
+use quando::{dates, parse, DateTime, Options, When};
 
 // A Friday afternoon, as the user's clock shows it. DateTime has no zone: pass local time.
 let now = DateTime { year: 2026, month: 11, day: 20, hour: 14, minute: 0 };
 
 let found = dates("call me 3/12 at 5, or else friday", now, &Options::default());
 assert_eq!((found[0].start, found[0].end), (8, 17)); // "3/12 at 5"
-assert_eq!(found[0].date, DateTime { year: 2026, month: 12, day: 3, hour: 5, minute: 0 });
-assert_eq!(found[1].date.day, 27); // the coming Friday
+assert_eq!(found[0].when, When::Local { date: DateTime { year: 2026, month: 12, day: 3, hour: 5, minute: 0 }, has_time: true });
+assert_eq!(found[1].when.naive(now).day, 27); // the coming Friday
 
 let p = parse("call bank at 5 tomorrow #admin", now, &[]);
 assert_eq!(p.title, "call bank");
-assert_eq!(p.date, Some(DateTime { year: 2026, month: 11, day: 21, hour: 17, minute: 0 }));
+assert_eq!(p.when.map(|w| w.naive(now)), Some(DateTime { year: 2026, month: 11, day: 21, hour: 17, minute: 0 }));
 assert_eq!(p.list.as_deref(), Some("admin"));
+
+// an amount of real time stays an amount: add it to the real now, so a daylight-saving change counts
+assert_eq!(parse("stretch in 2h", now, &[]).when, Some(When::After { days: 0, minutes: 120 }));
 ```
+
+A date is a `When`. `Local` is a wall-clock date, the same in any zone. `After` ("in 4h", "+15min", "in 1d 2h") is `days` on the calendar, then `minutes` of real time: with a zone, Temporal's `zonedNow.add({ days, minutes })`. `naive(now)` counts it on a clock with no daylight saving instead, an hour off across a change.
 
 `parse`'s third argument lists span texts the user turned back into plain text: with `&["tomorrow"]`, "read tomorrow and today" keeps "tomorrow" in its title.
 
-From JS, load the wasm build (CI keeps it as the `quando-wasm` artifact) with [`js/quando.mjs`](js/quando.mjs). `parse` returns the `want` shape from `tests/cases.json`, and spans count UTF-16 units as JS strings do:
+From JS, load the wasm build (CI keeps it as the `quando-wasm` artifact) with [`js/quando.mjs`](js/quando.mjs). `parse` returns the `want` shape from `tests/cases.json`, spans count UTF-16 units as JS strings do, and an `after` date is counted in `now`'s zone:
 
 ```js
 const { parse } = await load(await (await fetch("quando.wasm")).arrayBuffer());

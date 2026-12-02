@@ -7,7 +7,7 @@
 // `DateTime` against `now`.
 use crate::calendar::{civil_from_days, days_from_civil, valid, weekday_of};
 use crate::words::{month, weekday, Text};
-use crate::{DateTime, Options};
+use crate::{DateTime, Options, When};
 
 enum Day {
     /// A calendar date; without a year it is the next one from today.
@@ -720,14 +720,11 @@ fn ahead_days(now: DateTime, a: Amount) -> i64 {
     days_from_civil(y, mo, now.day.min(last_day(y, mo))) + a.days
 }
 
-/// The phrase as a moment, and whether it has a time.
-pub fn resolve(m: DateMatch, now: DateTime, o: &Options) -> (DateTime, bool) {
+/// What the phrase means as of `now`.
+pub fn resolve(m: DateMatch, now: DateTime, o: &Options) -> When {
     let today = days_from_civil(now.year, now.month, now.day);
     if let Some(Day::Ahead(a @ Amount { moment: true, .. })) = m.day {
-        let at = ahead_days(now, a) * 1440 + now.hour as i64 * 60 + now.minute as i64 + a.minutes;
-        let (year, month, day) = civil_from_days(at.div_euclid(1440));
-        let (hour, minute) = ((at.rem_euclid(1440) / 60) as u8, (at.rem_euclid(60)) as u8);
-        return (DateTime { year, month, day, hour, minute }, true);
+        return When::After { days: ahead_days(now, a) - today, minutes: a.minutes };
     }
     let (mut hour, minute) = m.time.as_ref().map_or((0, 0), |t| (t.hour, t.minute));
     // "tonight at 12", "midnight tonight": the midnight that ends the day, so the next one's 00:00
@@ -754,7 +751,7 @@ pub fn resolve(m: DateMatch, now: DateTime, o: &Options) -> (DateTime, bool) {
         None => today,
     };
     let (year, month, day) = civil_from_days(days);
-    (DateTime { year, month, day, hour, minute }, m.time.is_some())
+    When::Local { date: DateTime { year, month, day, hour, minute }, has_time: m.time.is_some() }
 }
 
 /// The day a phrase names, in days since 1970.

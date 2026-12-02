@@ -2,7 +2,7 @@
 use crate::calendar::{civil_from_days, days_from_civil, weekday_of};
 use crate::date::{calendar_unit, read_date, resolve};
 use crate::words::{weekday, Text};
-use crate::{DateTime, Options, Span, SpanKind};
+use crate::{DateTime, Options, Span, SpanKind, When};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -43,8 +43,7 @@ impl Repeat {
 #[non_exhaustive]
 pub struct Parsed {
     pub title: String,
-    pub date: Option<DateTime>,
-    pub has_time: bool,
+    pub when: Option<When>,
     pub list: Option<String>,
     pub tags: Vec<String>,
     /// 0 to 3, from `!` to `!!!`.
@@ -95,7 +94,7 @@ pub fn parse_with(text: &str, now: DateTime, ignored: &[&str], o: &Options) -> P
         }
     }
 
-    let mut date = None;
+    let mut when = None;
     let rest = line.rest.clone();
     let t = Text::new(&rest);
     for i in 0..t.len() {
@@ -109,16 +108,17 @@ pub fn parse_with(text: &str, now: DateTime, ignored: &[&str], o: &Options) -> P
             continue;
         }
         let time_only = m.time_only();
-        let (d, has_time) = resolve(m, now, o);
+        let mut w = resolve(m, now, o);
         // "every weekday at 9" on a Friday afternoon starts Monday, not Saturday
-        let d = repeat.as_ref().filter(|_| time_only).map_or(d, |r| r.first_from(d));
-        date = Some((d, has_time));
+        if let (true, Some(r), When::Local { date, .. }) = (time_only, &repeat, &mut w) {
+            *date = r.first_from(*date);
+        }
+        when = Some(w);
         break;
     }
-    let has_time = date.is_some_and(|(_, t)| t);
     // with a repeat and no date: the first day from today it can fall on ("every friday" on a Friday starts today)
     let midnight = DateTime { hour: 0, minute: 0, ..now };
-    let date = date.map(|(d, _)| d).or_else(|| repeat.as_ref().map(|r| r.first_from(midnight)));
+    let when = when.or_else(|| repeat.as_ref().map(|r| When::Local { date: r.first_from(midnight), has_time: false }));
 
     let mut spans = line.spans;
     spans.sort_by_key(|s| s.start);
@@ -129,7 +129,7 @@ pub fn parse_with(text: &str, now: DateTime, ignored: &[&str], o: &Options) -> P
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    Parsed { title, date, has_time, list, tags, priority, repeat, spans }
+    Parsed { title, when, list, tags, priority, repeat, spans }
 }
 
 struct Line<'a> {

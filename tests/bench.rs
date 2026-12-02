@@ -23,7 +23,7 @@ fn bench() {
         let input = c["input"].as_str().unwrap();
         let p = parse(input, now, &[]);
         let span = p.spans.iter().find(|s| s.kind == SpanKind::Date);
-        let date = span.and(p.date).map(|d| stamp(d, p.has_time));
+        let date = span.and(p.when).map(|w| stamp(w.naive(now), w.has_time()));
         let want = c["date"].as_str();
         // quando's span takes a leading "on", "by", "in" or "between" so the title reads well; chrono's leaves it out
         let span = span.map(|s| {
