@@ -9,3 +9,7 @@ A new public struct or enum that quando hands back (`Found`, `Parsed`, `SpanKind
 ## Parse results
 
 A diff that changes an existing `want` in `tests/cases.json` changes what users get back. The commit message says so, since it makes the next release a breaking one.
+
+## Comments
+
+Run the `comment-rot` skill on the diff: a comment that narrates, tells the edit's history or no longer matches the code is a finding.
