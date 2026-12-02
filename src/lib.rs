@@ -14,11 +14,12 @@ mod words;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod wasm;
 
+use calendar::{civil_from_days, days_from_civil};
 use date::{read_date, resolve};
 pub use todo::{parse, parse_with, Parsed, Repeat, Unit};
 use words::Text;
 
-/// A wall-clock time with no zone: quando reads the line in the zone `now` is in.
+/// A wall-clock time with no zone: quando reads the line in the zone `now` is in, and leaves zones to the caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DateTime {
     pub year: i32,
@@ -26,6 +27,39 @@ pub struct DateTime {
     pub day: u8,
     pub hour: u8,
     pub minute: u8,
+}
+
+/// What a date phrase means. quando has no time zones, so an amount of real time ("in 4h") stays an amount for a
+/// caller that has them to add to the real now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum When {
+    /// A wall-clock date, the same in any zone: "fri 9", "tomorrow", "in 3 days". Without a time it is the whole day,
+    /// and `date` says 00:00.
+    Local { date: DateTime, has_time: bool },
+    /// "in 4h", "+15min", "in 1d 2h", "now": `days` on the calendar at now's wall-clock time, then `minutes` of real
+    /// time, as Temporal's `zonedNow.add({ days, minutes })` counts them. Months are already counted into `days`.
+    After { days: i64, minutes: i64 },
+}
+
+impl When {
+    /// The date on a clock with no daylight saving: an `After` across a change is an hour off. For a caller with no
+    /// zones.
+    pub fn naive(self, now: DateTime) -> DateTime {
+        match self {
+            When::Local { date, .. } => date,
+            When::After { days, minutes } => {
+                let at = (days_from_civil(now.year, now.month, now.day) + days) * 1440 + now.hour as i64 * 60 + now.minute as i64 + minutes;
+                let (year, month, day) = civil_from_days(at.div_euclid(1440));
+                DateTime { year, month, day, hour: (at.rem_euclid(1440) / 60) as u8, minute: at.rem_euclid(60) as u8 }
+            }
+        }
+    }
+
+    /// Whether it has a time of day, not only a day.
+    pub fn has_time(self) -> bool {
+        !matches!(self, When::Local { has_time: false, .. })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,8 +111,7 @@ impl Options {
 pub struct Found {
     pub start: usize,
     pub end: usize,
-    pub date: DateTime,
-    pub has_time: bool,
+    pub when: When,
 }
 
 /// Every date in `text`, in order, as of `now`.
@@ -92,8 +125,7 @@ pub fn dates(text: &str, now: DateTime, o: &Options) -> Vec<Found> {
             continue;
         };
         let (start, end) = (m.start, m.end);
-        let (date, has_time) = resolve(m, now, o);
-        found.push(Found { start, end, date, has_time });
+        found.push(Found { start, end, when: resolve(m, now, o) });
         while i < t.len() && t[i].start < end {
             i += 1;
         }

@@ -1,6 +1,6 @@
 // The wasm export: `parse` as JSON in the shape of a `want` in tests/cases.json, with spans in UTF-16 units as JS
 // strings count them. js/quando.mjs is the JS side.
-use crate::{parse, DateTime, Parsed, SpanKind, Unit};
+use crate::{parse, DateTime, Parsed, SpanKind, Unit, When};
 use std::fmt::Write;
 
 /// `s` as a JSON string.
@@ -18,12 +18,17 @@ fn string(s: &str) -> String {
     out
 }
 
-pub(crate) fn to_json(text: &str, p: &Parsed) -> String {
+pub(crate) fn to_json(text: &str, p: &Parsed, now: DateTime) -> String {
     let opt = |s: &Option<String>| s.as_deref().map_or("null".into(), string);
-    let date = p.date.map_or("null".into(), |d| {
+    let date = p.when.map_or("null".into(), |w| {
+        let d = w.naive(now);
         let day = format!("{:04}-{:02}-{:02}", d.year, d.month, d.day);
-        string(&if p.has_time { format!("{day}T{:02}:{:02}", d.hour, d.minute) } else { day })
+        string(&if w.has_time() { format!("{day}T{:02}:{:02}", d.hour, d.minute) } else { day })
     });
+    let after = match p.when {
+        Some(When::After { days, minutes }) => format!(r#","after":{{"days":{days},"minutes":{minutes}}}"#),
+        _ => String::new(),
+    };
     let repeat = p.repeat.as_ref().map_or("null".into(), |r| {
         let unit = match r.unit { Unit::Day => "day", Unit::Week => "week", Unit::Month => "month", Unit::Year => "year" };
         let mut v = format!(r#"{{"every":{},"unit":"{unit}","fromCompletion":{}"#, r.every, r.from_completion);
@@ -41,7 +46,7 @@ pub(crate) fn to_json(text: &str, p: &Parsed) -> String {
     }).collect();
     let tags: Vec<String> = p.tags.iter().map(|t| string(t)).collect();
     format!(
-        r#"{{"title":{},"date":{date},"list":{},"tags":[{}],"priority":{},"repeat":{repeat},"spans":[{}]}}"#,
+        r#"{{"title":{},"date":{date}{after},"list":{},"tags":[{}],"priority":{},"repeat":{repeat},"spans":[{}]}}"#,
         string(&p.title), opt(&p.list), tags.join(","), p.priority, spans.join(",")
     )
 }
@@ -78,7 +83,8 @@ pub unsafe extern "C" fn quando_parse(ptr: *mut u8, len: usize, year: i32, month
     let mut lines = input.split('\n');
     let text = lines.next().unwrap_or("");
     let ignored: Vec<&str> = lines.collect();
-    let json = to_json(text, &parse(text, DateTime { year, month, day, hour, minute }, &ignored));
+    let now = DateTime { year, month, day, hour, minute };
+    let json = to_json(text, &parse(text, now, &ignored), now);
     let mut out = (json.len() as u32).to_le_bytes().to_vec();
     out.extend_from_slice(json.as_bytes());
     std::mem::ManuallyDrop::new(out.into_boxed_slice()).as_mut_ptr()
@@ -93,7 +99,7 @@ mod tests {
         let now = DateTime { year: 2026, month: 11, day: 20, hour: 14, minute: 0 };
         // "é" is 2 bytes and 1 unit, "🎂" 4 bytes and 2 units: "tomorrow" starts at unit 8, byte 11
         let text = "café 🎂 tomorrow #\"x\\";
-        let json = to_json(text, &parse(text, now, &[]));
+        let json = to_json(text, &parse(text, now, &[]), now);
         assert!(json.contains(r#"{"start":8,"end":16,"kind":"date"}"#), "{json}");
         assert!(json.contains(r#""title":"café 🎂 #\"x\\""#), "{json}");
     }

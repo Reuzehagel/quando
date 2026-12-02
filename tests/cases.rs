@@ -1,7 +1,7 @@
 mod common;
 
 use common::{datetime, stamp};
-use quando::{dates, parse, DateTime, Options, Parsed, SpanKind, Unit};
+use quando::{dates, parse, DateTime, Options, Parsed, SpanKind, Unit, When};
 use serde_json::{json, Value};
 
 /// Readings that were wrong once, on Friday 2026-11-20 at 14:00: (line, date, title).
@@ -55,7 +55,7 @@ fn fixed() {
         ("trip 2027 aug 10", "2027-08-10T00:00", "trip"),
     ] {
         let p = parse(s, now, &[]);
-        assert_eq!(p.date, Some(datetime(date)), "{s}");
+        assert_eq!(p.when.map(|w| w.naive(now)), Some(datetime(date)), "{s}");
         assert_eq!(p.title, title, "{s}");
     }
     // a repeat counts in the units an amount does, and keeps its count on a weekday
@@ -64,7 +64,7 @@ fn fixed() {
     assert_eq!(every("bins every 2 mondays"), Some((2, Unit::Week, Some(1))));
     // a weekday repeat with no date starts on a weekday
     for now in ["2026-11-21T10:00", "2026-11-22T10:00"] {
-        assert_eq!(parse("standup every weekday", datetime(now), &[]).date, Some(datetime("2026-11-23T00:00")), "{now}");
+        assert_eq!(parse("standup every weekday", datetime(now), &[]).when.map(|w| w.naive(datetime(now))), Some(datetime("2026-11-23T00:00")), "{now}");
     }
 }
 
@@ -73,7 +73,7 @@ fn fixed() {
 fn options() {
     let now = datetime("2026-11-20T14:00");
     fn found<'a>(s: &'a str, o: &Options) -> Vec<(&'a str, DateTime)> {
-        dates(s, datetime("2026-11-20T14:00"), o).iter().map(|f| (&s[f.start..f.end], f.date)).collect()
+        dates(s, datetime("2026-11-20T14:00"), o).iter().map(|f| (&s[f.start..f.end], f.when.naive(datetime("2026-11-20T14:00")))).collect()
     }
     let general = Options::default();
     assert_eq!(found("call me 3/12 at 5, or else friday", &general), [("3/12 at 5", datetime("2026-12-03T05:00")), ("friday", datetime("2026-11-27T00:00"))]);
@@ -96,14 +96,14 @@ fn options() {
     assert_eq!(found("last day of last week", &Options::todo())[0].1, datetime("2026-11-15T00:00"));
     // already behind on a Saturday: yesterday, or today looking forward
     let saturday = datetime("2026-11-21T10:00");
-    assert_eq!(dates("end of week", saturday, &Options { week_end: 5, ..general })[0].date, datetime("2026-11-20T00:00"));
-    assert_eq!(dates("end of week", saturday, &friday)[0].date, datetime("2026-11-21T00:00"));
+    assert_eq!(dates("end of week", saturday, &Options { week_end: 5, ..general })[0].when.naive(saturday), datetime("2026-11-20T00:00"));
+    assert_eq!(dates("end of week", saturday, &friday)[0].when.naive(saturday), datetime("2026-11-21T00:00"));
     assert_eq!(parse("report end of week", now, &[]).title, "report");
 }
 
 /// The same shape as the `want` objects in cases.json.
-fn to_json(p: &Parsed) -> Value {
-    let date = p.date.map(|d| stamp(d, p.has_time));
+fn to_json(p: &Parsed, now: DateTime) -> Value {
+    let date = p.when.map(|w| stamp(w.naive(now), w.has_time()));
     let unit = |u: Unit| format!("{u:?}").to_lowercase();
     let repeat = p.repeat.as_ref().map(|r| {
         let mut v = json!({ "every": r.every, "unit": unit(r.unit), "fromCompletion": r.from_completion });
@@ -112,10 +112,12 @@ fn to_json(p: &Parsed) -> Value {
         v
     });
     let kind = |k: SpanKind| format!("{k:?}").to_lowercase();
-    json!({
+    let mut v = json!({
         "title": p.title, "date": date, "list": p.list, "tags": p.tags, "priority": p.priority, "repeat": repeat,
         "spans": p.spans.iter().map(|s| json!({ "start": s.start, "end": s.end, "kind": kind(s.kind) })).collect::<Vec<_>>(),
-    })
+    });
+    if let Some(When::After { days, minutes }) = p.when { v["after"] = json!({ "days": days, "minutes": minutes }) }
+    v
 }
 
 /// Every line in cases.json reads as its `want`; fails with a scoreboard.
@@ -127,7 +129,7 @@ fn cases() {
     let mut failed = Vec::new();
     for c in cases {
         let ignored: Vec<&str> = c["ignored"].as_array().map(|a| a.iter().map(|v| v.as_str().unwrap()).collect()).unwrap_or_default();
-        let got = to_json(&parse(c["input"].as_str().unwrap(), now, &ignored));
+        let got = to_json(&parse(c["input"].as_str().unwrap(), now, &ignored), now);
         if got != c["want"] {
             failed.push(format!("{}\n  want {}\n  got  {}", c["input"], c["want"], got));
         }
@@ -138,7 +140,7 @@ fn cases() {
 /// A month on from the 31st is the last day of a shorter month, not the start of the one after.
 #[test]
 fn months_clamp() {
-    let date = |s, now| parse(s, datetime(now), &[]).date.map(|d| (d.year, d.month, d.day));
+    let date = |s, now| parse(s, datetime(now), &[]).when.map(|w| w.naive(datetime(now))).map(|d| (d.year, d.month, d.day));
     assert_eq!(date("next month", "2027-01-31T10:00"), Some((2027, 2, 28)));
     assert_eq!(date("in 1 year", "2028-02-29T10:00"), Some((2029, 2, 28)));
 }
@@ -146,7 +148,7 @@ fn months_clamp() {
 /// Weeks start on Monday: on a weekend, "next week" is the coming one and "this weekend" is today.
 #[test]
 fn weekends() {
-    let date = |s, now| parse(s, datetime(now), &[]).date.map(|d| (d.month, d.day));
+    let date = |s, now| parse(s, datetime(now), &[]).when.map(|w| w.naive(datetime(now))).map(|d| (d.month, d.day));
     let sunday = "2026-11-22T10:00";
     assert_eq!(date("next week", sunday), Some((11, 23)));
     assert_eq!(date("next friday", sunday), Some((11, 27)));
@@ -166,7 +168,7 @@ fn weekends() {
 /// "last" looks back from today, and an amount counts from the day it names.
 #[test]
 fn behind_and_from() {
-    let date = |s, now| parse(s, datetime(now), &[]).date.map(|d| (d.month, d.day));
+    let date = |s, now| parse(s, datetime(now), &[]).when.map(|w| w.naive(datetime(now))).map(|d| (d.month, d.day));
     let saturday = "2026-11-21T10:00";
     assert_eq!(date("last friday", saturday), Some((11, 20)));
     // today's own name is a week away, either way
@@ -180,7 +182,7 @@ fn behind_and_from() {
 /// Edges the phrase files can't reach, since they share one `now`.
 #[test]
 fn edges() {
-    let at = |s, now| parse(s, datetime(now), &[]).date.map(|d| (d.year, d.month, d.day, d.hour));
+    let at = |s, now| parse(s, datetime(now), &[]).when.map(|w| w.naive(datetime(now))).map(|d| (d.year, d.month, d.day, d.hour));
     // a day no month has yet: February is skipped
     assert_eq!(at("the 30th", "2027-01-31T10:00"), Some((2027, 3, 30, 0)));
     assert_eq!(at("end of february", "2028-01-10T10:00"), Some((2028, 2, 29, 0)));
@@ -192,6 +194,8 @@ fn edges() {
     assert_eq!(at("at 23:59", "2026-12-31T23:58"), Some((2026, 12, 31, 23)));
     assert_eq!(at("12am", "2026-12-31T14:00"), Some((2027, 1, 1, 0)));
     assert_eq!(at("in 10 hours", "2026-12-31T14:00"), Some((2027, 1, 1, 0)));
+    // a moment's months are counted into its days from now's date, clamped
+    assert_eq!(parse("in 1 month 1 hour", datetime("2027-01-31T10:00"), &[]).when, Some(When::After { days: 28, minutes: 60 }));
     assert_eq!(at("pay 2026-02-30", "2026-11-20T14:00"), None);
 }
 
