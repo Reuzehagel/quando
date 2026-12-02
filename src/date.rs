@@ -4,7 +4,7 @@
 //
 // Reading order: `read_date` → `phrase`, which reads each part with `read_part` (`read_day` → `read_day_any`,
 // `read_time`, `part_of_day`) and a range's end with `range_end`. `resolve` → `day_of` then turns the match into a
-// `DateTime` against `now`.
+// `When` against `now`.
 use crate::calendar::{civil_from_days, days_from_civil, valid, weekday_of};
 use crate::words::{month, weekday, Text};
 use crate::{DateTime, Options, When};
@@ -720,7 +720,6 @@ fn ahead_days(now: DateTime, a: Amount) -> i64 {
     days_from_civil(y, mo, now.day.min(last_day(y, mo))) + a.days
 }
 
-/// What the phrase means as of `now`.
 pub fn resolve(m: DateMatch, now: DateTime, o: &Options) -> When {
     let today = days_from_civil(now.year, now.month, now.day);
     if let Some(Day::Ahead(a @ Amount { moment: true, .. })) = m.day {
