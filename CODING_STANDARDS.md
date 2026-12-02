@@ -12,4 +12,4 @@ A diff that changes an existing `want` in `tests/cases.json` changes what users 
 
 ## Comments
 
-Run the `comment-rot` skill on the diff: a comment that narrates, tells the edit's history or no longer matches the code is a finding.
+Run the `comment-rot` skill on the diff.
