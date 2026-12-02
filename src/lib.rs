@@ -56,7 +56,7 @@ impl When {
         }
     }
 
-    /// Whether it has a time of day, not only a day.
+    /// An `After` always has one.
     pub fn has_time(self) -> bool {
         !matches!(self, When::Local { has_time: false, .. })
     }
