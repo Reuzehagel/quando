@@ -477,7 +477,7 @@ fn read_day_any(t: &Text, i: usize, o: &Options) -> Option<(Day, usize)> {
     match w {
         "now" => return Some((Day::Ahead(Amount { moment: true, ..Amount::default() }), i + 1)),
         "today" => return Some((Day::InDays(0), i + 1)),
-        "tomorrow" => return Some((Day::InDays(1), i + 1)),
+        "tomorrow" | "tmr" | "tmrw" => return Some((Day::InDays(1), i + 1)),
         "yesterday" => return Some((Day::InDays(-1), i + 1)),
         "in" | "within" | "after" if t.spaced(i + 1) => {
             // "in about 5 hours"

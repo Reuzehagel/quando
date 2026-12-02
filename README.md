@@ -51,7 +51,7 @@ parse("call bank at 5 tomorrow #admin", new Date()); // { title: "call bank", da
 
 ## What it reads
 
-- **Days:** `today`, `tonight`, `fri`, `next friday`, `friday of next week`, `this weekend`, `the 5th`, `27 nov`, `Dec. 21`, `3/12`, `2014-04-18`, `3 aug 27`
+- **Days:** `today`, `tonight`, `tmr`, `tmrw`, `fri`, `next friday`, `friday of next week`, `this weekend`, `the 5th`, `27 nov`, `Dec. 21`, `3/12`, `2014-04-18`, `3 aug 27`
 - **Months:** `in June`, `September 2012`, `end of month`, `last day of July`, `end of next week`
 - **Past:** `last week`, `last friday`, `last night`, `5 days ago`
 - **Relative:** `in 3 days`, `in a couple of weeks`, `next month`, `3 weeks from now`, `2 days before friday`, `the day after tomorrow`
