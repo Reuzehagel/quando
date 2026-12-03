@@ -659,13 +659,18 @@ fn read_time(t: &Text, i: usize, bare: bool) -> Option<(Time, usize)> {
         _ => {}
     }
     let split = |w: &str| ["am", "pm"].iter().find_map(|s| w.strip_suffix(s).map(|d| (d.to_string(), Some(*s))));
-    let (hour_text, mut suffix) = split(&t[j].lower).unwrap_or((t[j].lower.clone(), None));
-    let mut hour = number(&hour_text, 2)?;
+    let (mut hour_text, mut suffix) = split(&t[j].lower).unwrap_or((t[j].lower.clone(), None));
     let mut minute = None;
+    // "at 1515" is 15:15; without the "at", "1515" may be a year or a ticket number
+    if with_at && suffix.is_none() && hour_text.len() == 4 && number(&hour_text, 4).is_some() {
+        minute = number(&hour_text[2..], 2);
+        hour_text.truncate(2);
+    }
+    let mut hour = number(&hour_text, 2)?;
     // "12.30" could be a number ("12.53%"); it is a time only where a bare hour would be
     let colon = t.sep(j + 1, ":");
     // "15:30", "12.30"; seconds are read and dropped: "20:32:13"
-    if suffix.is_none() && matches!(t.gap(j + 1), Some(":" | ".")) {
+    if suffix.is_none() && minute.is_none() && matches!(t.gap(j + 1), Some(":" | ".")) {
         let (m, s) = split(&t[j + 1].lower).unwrap_or((t[j + 1].lower.clone(), None));
         if m.len() == 2 {
             minute = Some(number(&m, 2)?);
