@@ -6,6 +6,8 @@ import { load } from "./quando.mjs";
 const root = new URL("../", import.meta.url);
 const { parse } = await load(readFileSync(new URL("target/wasm32-unknown-unknown/release/quando.wasm", root)));
 const file = JSON.parse(readFileSync(new URL("tests/cases.json", root), "utf8"));
+// the `after` dates are counted in the process zone, so pin one that keeps the wants true anywhere
+process.env.TZ = "UTC";
 const now = new Date(file.now);
 
 for (const c of file.cases) deepStrictEqual(parse(c.input, now, c.ignored), c.want, c.input);

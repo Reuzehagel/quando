@@ -44,7 +44,8 @@ pub enum When {
 
 impl When {
     /// The date on a clock with no daylight saving: an `After` across a change is an hour off. For a caller with no
-    /// zones.
+    /// zones. `now` must be the one the phrase was read against, since an `After` counts from it; this date is also
+    /// the order to sort `When`s by.
     pub fn naive(self, now: DateTime) -> DateTime {
         match self {
             When::Local { date, .. } => date,
