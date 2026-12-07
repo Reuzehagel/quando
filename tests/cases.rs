@@ -35,10 +35,13 @@ fn fixed() {
         ("review monday next week", "2026-11-23T00:00", "review"),
         ("review friday of next week at 9am", "2026-11-27T09:00", "review"),
         ("review tuesday, last week", "2026-11-10T00:00", "review"),
-        // a 24-hour time without its colon, after "at" only
+        // a 24-hour time without its colon, after "at" or a day
         ("Ortho today at 1515", "2026-11-20T15:15", "Ortho"),
         ("call tomorrow at 0530", "2026-11-21T05:30", "call"),
+        ("Message Shauna wed 1600", "2026-11-25T16:00", "Message Shauna"),
+        ("call tmr 0930", "2026-11-21T09:30", "call"),
         ("ticket 1515 today", "2026-11-20T00:00", "ticket 1515"),
+        ("dentist 27th nov 2027 1515", "2027-11-27T15:15", "dentist"),
         // a time range's start takes the half of the day its end says
         ("call 8 - 11pm", "2026-11-20T20:00", "call"),
         ("gym 1pm-3", "2026-11-21T13:00", "gym"),

@@ -661,8 +661,8 @@ fn read_time(t: &Text, i: usize, bare: bool) -> Option<(Time, usize)> {
     let split = |w: &str| ["am", "pm"].iter().find_map(|s| w.strip_suffix(s).map(|d| (d.to_string(), Some(*s))));
     let (mut hour_text, mut suffix) = split(&t[j].lower).unwrap_or((t[j].lower.clone(), None));
     let mut minute = None;
-    // "at 1515" is 15:15; without the "at", "1515" may be a year or a ticket number
-    if with_at && suffix.is_none() && hour_text.len() == 4 && number(&hour_text, 4).is_some() {
+    // "at 1515" and "wed 1515" are 15:15; alone, "1515" may be a year or a ticket number
+    if (with_at || bare) && suffix.is_none() && hour_text.len() == 4 && number(&hour_text, 4).is_some() {
         minute = number(&hour_text[2..], 2);
         hour_text.truncate(2);
     }
